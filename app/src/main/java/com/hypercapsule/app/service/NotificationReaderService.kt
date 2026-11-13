@@ -352,10 +352,16 @@ class NotificationReaderService : NotificationListenerService() {
         }
 
         // Fallback: if PROGRESS is enabled but DOWNLOAD is missing, implicitly enable DOWNLOAD
-        return if (rawTypes.contains("PROGRESS") && !rawTypes.contains("DOWNLOAD")) {
+        val baseTypes = if (rawTypes.contains("PROGRESS") && !rawTypes.contains("DOWNLOAD")) {
             rawTypes + "DOWNLOAD"
         } else {
             rawTypes
+        }
+        // Ensure navigation apps (Google Maps, Waze) always have NAVIGATION enabled by default
+        return if ((pkg.contains("maps") || pkg.contains("waze")) && !baseTypes.contains("NAVIGATION")) {
+            baseTypes + "NAVIGATION"
+        } else {
+            baseTypes
         }
     }
 
@@ -522,7 +528,7 @@ class NotificationReaderService : NotificationListenerService() {
 
     private fun handlePostNotificationSideEffects(originalKey: String, bridgeId: Int, config: IslandConfig, type: NotificationType, isLiveUpdate: Boolean, sbn: StatusBarNotification? = null, title: String = "", text: String = "") {
         // 1. Remove original if enabled (EXCEPT for Media)
-        if (config.removeOriginalNotification == true && type != NotificationType.MEDIA && type != NotificationType.CALL) {
+        if (config.removeOriginalNotification == true && type != NotificationType.MEDIA && type != NotificationType.CALL && type != NotificationType.NAVIGATION) {
             // Companion apps (e.g. Mi Fitness) relay notifications to watches by listening like we do;
             // cancelling the original kills that relay, so post a silent short-lived copy they can forward.
             if (sbn != null && !isLiveUpdate && (type == NotificationType.MESSAGE || type == NotificationType.STANDARD)) {
@@ -670,6 +676,12 @@ class NotificationReaderService : NotificationListenerService() {
         return types.contains(NotificationType.MEDIA.name)
     }
 
+    private fun isAppBridgingNavigation(packageName: String): Boolean {
+        if (!isAppAllowed(packageName)) return false
+        val types = getEffectiveTypes(packageName)
+        return types.contains(NotificationType.NAVIGATION.name)
+    }
+
     @RequiresPermission(Manifest.permission.POST_NOTIFICATIONS)
     private fun isNativeIslandNotification(sbn: StatusBarNotification): Boolean {
         if (sbn.packageName == packageName) return false
@@ -694,7 +706,14 @@ class NotificationReaderService : NotificationListenerService() {
         }
 
         val category = sbn.notification.category
-        if (category == Notification.CATEGORY_NAVIGATION && sbn.isOngoing) {
+        val isNavApp = category == Notification.CATEGORY_NAVIGATION ||
+            sbn.packageName.let { it.contains("maps") || it.contains("waze") }
+        if (isNavApp && sbn.isOngoing) {
+            // If the user enabled this app for Navigation in HyperCapsule, HyperCapsule owns it
+            // and will translate it into a Navigation Island (do NOT treat it as an external native island).
+            if (isAppBridgingNavigation(sbn.packageName)) {
+                return false
+            }
             return true
         }
         return false
@@ -758,9 +777,13 @@ class NotificationReaderService : NotificationListenerService() {
             }
 
             // [LOGIC] 3. Hard Stop
+            val isNav = detectNotificationType(sbn) == NotificationType.NAVIGATION
+            if (isNav && effectiveTitle.isEmpty()) {
+                effectiveTitle = effectiveText.ifEmpty { getCachedAppLabel(sbn.packageName).ifEmpty { "Navigation" } }
+            }
             val hasProgress = hasProgressNotification(sbn, effectiveTitle, effectiveText)
 
-            if (effectiveTitle.isEmpty() && !hasProgress) return
+            if (effectiveTitle.isEmpty() && !hasProgress && !isNav) return
 
             val appBlockedTerms = preferences.getAppBlockedTermsSync(sbn.packageName)
             if (appBlockedTerms.isNotEmpty()) {
@@ -895,7 +918,7 @@ class NotificationReaderService : NotificationListenerService() {
 
                 builder.extras.putString(EXTRA_ORIGINAL_KEY, sbn.key)
 
-                val shouldAlertOnce = isUpdate && (type == NotificationType.PROGRESS || type == NotificationType.DOWNLOAD || type == NotificationType.MEDIA)
+                val shouldAlertOnce = isUpdate && (type == NotificationType.PROGRESS || type == NotificationType.DOWNLOAD || type == NotificationType.MEDIA || type == NotificationType.NAVIGATION)
                 builder.setOnlyAlertOnce(shouldAlertOnce)
 
                 val hasPermission = com.hypercapsule.app.util.XiaomiNotificationHelper.hasFocusPermission(this)
@@ -986,7 +1009,7 @@ class NotificationReaderService : NotificationListenerService() {
                 }
             }
 
-            val shouldAlertOnce = isUpdate && (type == NotificationType.PROGRESS || type == NotificationType.DOWNLOAD || type == NotificationType.MEDIA)
+            val shouldAlertOnce = isUpdate && (type == NotificationType.PROGRESS || type == NotificationType.DOWNLOAD || type == NotificationType.MEDIA || type == NotificationType.NAVIGATION)
 
             Log.i(TAG, " POSTING Island -> ID: $bridgeId, Type: $type, FinalTitle: '$effectiveTitle', FinalText: '$effectiveText'")
             postStandardNotification(sbn, bridgeId, data, shouldAlertOnce, finalConfig.isShowShade)
@@ -1163,7 +1186,8 @@ class NotificationReaderService : NotificationListenerService() {
             NotificationType.CALL,
             NotificationType.TIMER,
             NotificationType.PROGRESS,
-            NotificationType.DOWNLOAD -> true
+            NotificationType.DOWNLOAD,
+            NotificationType.NAVIGATION -> true
             NotificationType.MEDIA -> isMediaPlaying(sbn)
             else -> sbn.isOngoing
         }
@@ -1353,12 +1377,17 @@ class NotificationReaderService : NotificationListenerService() {
         val extras = notification.extras
         val pkg = sbn.packageName
 
+        val isNavApp = notification.category == Notification.CATEGORY_NAVIGATION ||
+                pkg.contains("maps") || pkg.contains("waze")
+
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: ""
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim() ?: ""
 
         val hasProgress = hasProgressNotification(sbn, title, text)
-        val isSpecial = notification.category == Notification.CATEGORY_TRANSPORT || notification.category == Notification.CATEGORY_CALL ||
-                notification.category == Notification.CATEGORY_NAVIGATION || extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true
+        val isSpecial = notification.category == Notification.CATEGORY_TRANSPORT ||
+                notification.category == Notification.CATEGORY_CALL ||
+                isNavApp ||
+                extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true
         if (hasProgress || isSpecial) return false
         if (title.isEmpty() && text.isEmpty()) return true
         if (title.equals(pkg, ignoreCase = true) || text.equals(pkg, ignoreCase = true)) return true
@@ -1366,6 +1395,7 @@ class NotificationReaderService : NotificationListenerService() {
 
         if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) {
             val type = detectNotificationType(sbn)
+            if (type == NotificationType.NAVIGATION) return false
             if (type != NotificationType.MESSAGE) return true
             if (text.isEmpty() || title.isEmpty()) return true
             // A summary with live children is a duplicate: messaging apps post the real
@@ -1394,7 +1424,14 @@ class NotificationReaderService : NotificationListenerService() {
     }
 
     private fun shouldIgnore(packageName: String): Boolean = packageName == this.packageName || packageName == "android" || packageName.contains("miui.notification")
-    private fun isAppAllowed(packageName: String): Boolean = allowedPackageSet.contains(packageName)
+    private fun isAppAllowed(packageName: String): Boolean {
+        if (allowedPackageSet.contains(packageName)) return true
+        // Allow Google Maps & Waze navigation by default so navigation always works seamlessly
+        if (packageName == "com.google.android.apps.maps" || packageName == "com.google.android.apps.mapslite" || packageName == "com.waze") {
+            return true
+        }
+        return false
+    }
 
     private var syncJob: Job? = null
 

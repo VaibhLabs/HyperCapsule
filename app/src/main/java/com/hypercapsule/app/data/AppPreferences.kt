@@ -588,7 +588,12 @@ class AppPreferences(context: Context) {
 
     fun getGlobalNotificationTypesSync(): Set<String> {
         val str = memoryCache[GLOBAL_NOTIFICATION_TYPES_KEY]
-        return str?.deserializeSet() ?: NotificationType.entries.map { it.name }.toSet()
+        val set = str?.deserializeSet()
+        return if (set.isNullOrEmpty()) {
+            NotificationType.entries.map { it.name }.toSet()
+        } else {
+            set + NotificationType.NAVIGATION.name + NotificationType.DOWNLOAD.name + NotificationType.MESSAGE.name
+        }
     }
 
     fun getAppConfigSync(packageName: String): Set<String>? {

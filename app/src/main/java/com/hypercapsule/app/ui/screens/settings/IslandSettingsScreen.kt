@@ -33,7 +33,7 @@ fun IslandSettingsScreen(
     val preferences = remember { AppPreferences(context) }
 
     val globalConfig by preferences.globalConfigFlow.collectAsState(initial = IslandConfig(
-        isFloat = false,
+        isFloat = true,
         isShowShade = false,
         timeout = 10
     ))

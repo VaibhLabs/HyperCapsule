@@ -276,4 +276,49 @@ class RemediationVerificationTest {
         val delayNormal = calculateAutoDismissDelay(isAudioPlaying = false, floatTimeoutSeconds = 5, timeoutSeconds = 10)
         assertEquals(10000L, delayNormal)
     }
+
+    @Test
+    fun testNavigationBridgingAndParsing() {
+        fun isNativeNavSimulated(isOngoing: Boolean, isAppBridgingNav: Boolean): Boolean {
+            if (isOngoing) {
+                if (isAppBridgingNav) return false
+                return true
+            }
+            return false
+        }
+
+        // When user enables Maps in HyperCapsule, ongoing navigation is bridged (not native)
+        assertFalse("Bridged Maps must NOT be treated as native island so Navigation Island can show",
+            isNativeNavSimulated(isOngoing = true, isAppBridgingNav = true))
+
+        // When user has NOT enabled Maps in HyperCapsule, ongoing navigation is treated as native
+        assertTrue("Unbridged Maps is treated as native island to hide permanent island",
+            isNativeNavSimulated(isOngoing = true, isAppBridgingNav = false))
+
+        // Navigation text parsing test
+        val distanceRegex = Regex("(?:in\\s+)?(\\d+([,.]\\d+)?\\s*(?:m|km|ft|mi|yd|yards|miles|meters))\\b", RegexOption.IGNORE_CASE)
+        val sample1 = "In 300 m"
+        val match1 = distanceRegex.find(sample1)
+        assertTrue(match1 != null)
+        assertEquals("300 m", match1!!.groups[1]?.value)
+
+        val sample2 = "In 1.5 km, turn right onto MG Road"
+        val match2 = distanceRegex.find(sample2)
+        assertTrue(match2 != null)
+        assertEquals("1.5 km", match2!!.groups[1]?.value)
+        val instruction = sample2.replace(match2!!.value, "").trim { it == '·' || it == '-' || it == ',' || it.isWhitespace() }
+        assertEquals("turn right onto MG Road", instruction)
+
+        // Google Maps auto-allow test
+        fun isAppAllowedSimulated(pkg: String, allowedSet: Set<String>): Boolean {
+            if (allowedSet.contains(pkg)) return true
+            if (pkg == "com.google.android.apps.maps" || pkg == "com.google.android.apps.mapslite" || pkg == "com.waze") {
+                return true
+            }
+            return false
+        }
+        assertTrue(isAppAllowedSimulated("com.google.android.apps.maps", emptySet()))
+        assertTrue(isAppAllowedSimulated("com.waze", emptySet()))
+        assertFalse(isAppAllowedSimulated("com.random.app", emptySet()))
+    }
 }

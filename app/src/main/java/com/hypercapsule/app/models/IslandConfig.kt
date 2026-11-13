@@ -25,7 +25,7 @@ data class IslandConfig(
     // Merges this config (App) with a default config (Global)
     fun mergeWith(global: IslandConfig): IslandConfig {
         return IslandConfig(
-            isFloat = this.isFloat ?: global.isFloat ?: false,
+            isFloat = this.isFloat ?: global.isFloat ?: true,
             isShowShade = this.isShowShade ?: global.isShowShade ?: false,
             timeout = this.timeout ?: global.timeout ?: 10,
             floatTimeout = this.floatTimeout ?: global.floatTimeout ?: 5,

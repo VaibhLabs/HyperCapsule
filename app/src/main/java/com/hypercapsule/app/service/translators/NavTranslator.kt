@@ -19,8 +19,8 @@ import io.github.d4viddf.hyperisland_kit.models.TextInfo
 
 class NavTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(context, repo) {
 
-    private val timeRegex = Regex("(\\d{1,2}:\\d{2})|(\\d+h\\s*\\d+m)", RegexOption.IGNORE_CASE)
-    private val distanceRegex = Regex("^\\d+([,.]\\d+)?\\s*(m|km|ft|mi|yd|yards|miles|meters)", RegexOption.IGNORE_CASE)
+    private val timeRegex = Regex("(\\d{1,2}:\\d{2})|(\\d+\\s*(?:h|hr|hrs|hours)\\s*\\d*\\s*(?:m|min|mins)?)|(\\d+\\s*(?:min|mins|minutes))", RegexOption.IGNORE_CASE)
+    private val distanceRegex = Regex("(?:in\\s+)?(\\d+([,.]\\d+)?\\s*(?:m|km|ft|mi|yd|yards|miles|meters))\\b", RegexOption.IGNORE_CASE)
     private val arrivalKeywords by lazy { context.resources.getStringArray(R.array.nav_arrival_keywords).toList() }
 
     fun translate(
@@ -32,9 +32,11 @@ class NavTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(co
         theme: HyperTheme?
     ): HyperIslandData {
 
-        // 1. Resolve Theme Colors
+        // 1. Resolve Theme Colors (Apple Navigation Green #30D158 fallback)
+        val highlightColor = theme?.global?.highlightColor
+            ?: resolveColor(theme, sbn.packageName, "#30D158")
         val themeProgressBarColor = theme?.defaultNavigation?.progressBarColor
-            ?: resolveColor(theme, sbn.packageName, "#34C759")
+            ?: highlightColor
 
         // 2. Resolve Custom Icons
         val navStartBitmap = getThemeBitmap(theme, "nav_start")
@@ -59,23 +61,34 @@ class NavTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(co
         fun isTimeInfo(s: String): Boolean = timeRegex.containsMatchIn(s) || arrivalKeywords.any { s.contains(it, true) }
         fun isDistanceInfo(s: String): Boolean = distanceRegex.containsMatchIn(s)
 
-        // logic to extract ETA/Distance from various fields (Waze vs Maps vs Others)
-        if (isTimeInfo(subText)) eta = subText
-        else if (isTimeInfo(text) && !isDistanceInfo(text)) eta = text
-
-        val candidates = listOf(bigText, title, text).filter { it.isNotEmpty() }
-        val contentSource = candidates.firstOrNull { str -> distanceRegex.containsMatchIn(str) } ?: title.ifEmpty { text }
-
-        if (isDistanceInfo(contentSource)) {
-            val match = distanceRegex.find(contentSource)
-            if (match != null) {
-                distance = match.value
-                instruction = contentSource.replace(distance, "").trim { it == '·' || it == '-' || it.isWhitespace() }
-            }
-        } else {
-            instruction = contentSource
+        // A. Extract ETA / Time Info
+        if (isTimeInfo(subText)) {
+            eta = subText
+        } else if (isTimeInfo(text) && !isDistanceInfo(text)) {
+            eta = text
         }
 
+        // B. Extract Distance & Instruction intelligently across Google Maps, Waze, etc.
+        val fields = listOf(bigText, title, text).filter { it.isNotEmpty() }
+        val distanceField = fields.firstOrNull { isDistanceInfo(it) }
+
+        if (distanceField != null) {
+            val match = distanceRegex.find(distanceField)
+            if (match != null) {
+                distance = match.groups[1]?.value ?: match.value
+                val remaining = distanceField.replace(match.value, "").trim { it == '·' || it == '-' || it == ',' || it.isWhitespace() }
+                if (remaining.isNotEmpty()) {
+                    instruction = remaining
+                }
+            }
+        }
+
+        if (instruction.isEmpty()) {
+            val nonDistanceField = fields.firstOrNull { it != distanceField && !isTimeInfo(it) }
+            instruction = nonDistanceField ?: title.ifEmpty { text }
+        }
+
+        instruction = instruction.removePrefix("in ").removePrefix("In ").trim { it == '·' || it == '-' || it == ',' || it.isWhitespace() }
         if (instruction.isEmpty()) instruction = context.getString(R.string.maps_title)
 
         // 4. Build Notification
@@ -146,13 +159,21 @@ class NavTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(co
             )
         }
 
-        // 8. Island Layout (Dynamic from App Preference / Global)
+        // 8. Island Layout (Dynamic from App Preference / Global, Apple-styled)
         fun getTextInfo(type: NavContent): TextInfo {
             return when (type) {
                 NavContent.INSTRUCTION -> TextInfo(instruction, null)
-                NavContent.DISTANCE -> TextInfo(distance, null)
-                NavContent.ETA -> TextInfo(eta, null)
-                NavContent.DISTANCE_ETA -> TextInfo(distance, eta)
+                NavContent.DISTANCE -> TextInfo(distance.ifEmpty { instruction }, null)
+                NavContent.ETA -> TextInfo(eta.ifEmpty { distance }, null)
+                NavContent.DISTANCE_ETA -> {
+                    if (distance.isNotEmpty() && eta.isNotEmpty()) {
+                        TextInfo(distance, eta)
+                    } else if (distance.isNotEmpty()) {
+                        TextInfo(distance, instruction)
+                    } else {
+                        TextInfo(instruction, eta)
+                    }
+                }
                 NavContent.NONE -> TextInfo("", "")
             }
         }
@@ -163,7 +184,7 @@ class NavTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(co
         )
 
         builder.setSmallIsland(picKey)
-        builder.setIslandConfig(highlightColor = theme?.global?.highlightColor, expandedTimeMs = config.floatTimeoutMs)
+        builder.setIslandConfig(highlightColor = highlightColor, expandedTimeMs = config.floatTimeoutMs)
 
         return HyperIslandData(builder.buildResourceBundle(), builder.buildJsonParam())
     }
