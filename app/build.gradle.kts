@@ -63,8 +63,8 @@ android {
         applicationId = "com.hypercapsule.app"
         minSdk = 35
         targetSdk = 37
-        versionCode = 35
-        versionName = "1.1.0"
+        versionCode = 36
+        versionName = "1.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

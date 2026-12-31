@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/VaibhLabs/HyperCapsule/releases/latest"><strong>⬇️ Download v1.1.0 APK</strong></a>
+  <a href="https://github.com/VaibhLabs/HyperCapsule/releases/latest"><strong>⬇️ Download v1.1.1 APK</strong></a>
   &nbsp;·&nbsp;
   <a href="#-60-second-setup-hyperos-3--4">Setup Guide</a>
   &nbsp;·&nbsp;
@@ -75,7 +75,12 @@ By default, Xiaomi's Super Island only supports a handful of built-in system app
 
 ---
 
-## 🆕 What's New in v1.1.0
+## 🆕 What's New in v1.1.1
+
+- **Fixed Lock Screen Permanent Island on HyperOS 4:** Now injects `islandProperty: 0` directly into `miui.focus.param.param_v2.param_island` when **Show on Lock Screen** is enabled (posted while the screen is on so HyperOS exempts the pill from keyguard hiding), and keeps holding the camera cutout while locked even when media/notifications move to lock-screen cards.
+- **Cleaner Permanent Island Lifecycle:** Checks initial keyguard state on startup, re-dispatches immediately when toggling lock-screen mode, and cancels pending dispatch jobs cleanly on service shutdown.
+
+### Previous: v1.1.0
 
 - **HyperOS 4 Compatibility Patch:** Resolved island suppression on HyperOS 4 (Android 17) for Standard, Message, Media, Progress, Download, Call, Navigation, and Timer islands.
 - **Fixed Timer & Float Duration Units:** Corrected millisecond conversion in Media, Progress, and Download translators so heads-up banners stay visible for the exact duration you choose.

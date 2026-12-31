@@ -1,6 +1,7 @@
 ﻿package com.hypercapsule.app.service
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Context
 import android.util.Log
 import androidx.annotation.RequiresPermission
@@ -9,6 +10,7 @@ import com.hypercapsule.app.R
 import com.hypercapsule.app.data.AppPreferences
 import com.hypercapsule.app.models.HyperIslandData
 import com.hypercapsule.app.util.DeviceUtils
+import com.hypercapsule.app.util.IslandJsonPatcher
 import com.hypercapsule.app.util.ShizukuManager
 import io.github.d4viddf.hyperisland_kit.HyperIslandNotification
 import io.github.d4viddf.hyperisland_kit.models.ImageTextInfoLeft
@@ -49,6 +51,11 @@ class PermanentIslandManager(
     private var pendingDispatchJob: Job? = null
 
     init {
+        isDeviceLocked = try {
+            context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        } catch (_: Exception) {
+            false
+        }
         scope.launch {
             preferences.isPermanentIslandEnabledFlow.collectLatest { enabled ->
                 synchronized(this@PermanentIslandManager) {
@@ -74,8 +81,13 @@ class PermanentIslandManager(
                 synchronized(this@PermanentIslandManager) {
                     if (isLockScreenEnabled != showOnLock) {
                         isLockScreenEnabled = showOnLock
-                        if (isIslandActive) {
+                        if (isPermanentIslandEnabled && desiredActive()) {
+                            val jobToCancel = pendingDispatchJob
+                            pendingDispatchJob = null
+                            jobToCancel?.cancel()
                             dispatchPermanentIsland()
+                        } else {
+                            updateStateLocked()
                         }
                     }
                 }
@@ -99,10 +111,17 @@ class PermanentIslandManager(
     fun onLockStateChanged(locked: Boolean) {
         if (isDeviceLocked != locked) {
             isDeviceLocked = locked
-            if (isPermanentIslandEnabled && desiredActive()) {
-                dispatchPermanentIsland()
-            }
+            val jobToCancel = pendingDispatchJob
+            pendingDispatchJob = null
+            jobToCancel?.cancel()
+            updateStateLocked()
         }
+    }
+
+    @Synchronized
+    fun stop() {
+        pendingDispatchJob?.cancel()
+        pendingDispatchJob = null
     }
 
     @Synchronized
@@ -126,13 +145,28 @@ class PermanentIslandManager(
     // Bridged islands deliberately do NOT hide the permanent island: HyperOS shows the newest
     // focus island on top, so keeping 9999 posted makes the permanent island reappear instantly
     // when a bridged island collapses or expires (removing it would leave a gap until the TTL).
+    internal fun computeDesiredActive(
+        enabled: Boolean,
+        hasNative: Boolean,
+        realCount: Int,
+        landscapeSuppressed: Boolean,
+        keepOnKeyguard: Boolean
+    ): Boolean = enabled && (keepOnKeyguard || (!hasNative && realCount == 0)) && !landscapeSuppressed
+
     private fun desiredActive(): Boolean {
         val isLandscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val isTablet = DeviceUtils.isTablet(context)
-        // If hide in landscape is enabled, only suppress on phones in landscape (not tablets where landscape is standard operating orientation)
         val landscapeSuppressed = isHideInLandscapeEnabled && isLandscape && !isTablet
-        // Prevent the Permanent Island from showing when a native island is active or when bridged active notifications exist
-        return isPermanentIslandEnabled && !hasNativeIsland && currentRealNotifications == 0 && !landscapeSuppressed
+        // While locked with lock-screen mode enabled, HyperOS moves other islands off the cutout
+        // into lock-screen cards, so holding the cutout avoids leaving it blank.
+        val keepOnKeyguard = isLockScreenEnabled && isDeviceLocked
+        return computeDesiredActive(
+            enabled = isPermanentIslandEnabled,
+            hasNative = hasNativeIsland,
+            realCount = currentRealNotifications,
+            landscapeSuppressed = landscapeSuppressed,
+            keepOnKeyguard = keepOnKeyguard
+        )
     }
 
     @Synchronized
@@ -212,7 +246,18 @@ class PermanentIslandManager(
             )
             builder.setSmallIsland("")
 
-            val data = HyperIslandData(builder.buildResourceBundle(), builder.buildJsonParam())
+            val rawData = HyperIslandData(builder.buildResourceBundle(), builder.buildJsonParam())
+            // HyperOS 4 exempts islandProperty = 0 from its SCREEN_LOCKED temp-hide; it must be
+            // present in the payload posted while the screen is on.
+            val finalJsonParam = if (isLockScreenEnabled) {
+                IslandJsonPatcher.applyIslandProperty(
+                    rawData.jsonParam,
+                    IslandJsonPatcher.LOCKSCREEN_EXEMPT_PROPERTY
+                )
+            } else {
+                rawData.jsonParam
+            }
+            val data = rawData.copy(jsonParam = finalJsonParam)
 
             val notifBuilder = NotificationCompat.Builder(context, "hyper_bridge_notification_channel")
                 .setSmallIcon(R.drawable.ic_launcher_foreground)
@@ -229,9 +274,6 @@ class PermanentIslandManager(
 
             val notification = notifBuilder.build()
             notification.extras.putString("miui.focus.param", data.jsonParam)
-            if (isLockScreenEnabled && isDeviceLocked) {
-                notification.extras.putBoolean("miui.focus.lockscreen", true)
-            }
 
             ShizukuManager.notify(context, PERMANENT_BRIDGE_ID, notification)
         } catch (e: Exception) {

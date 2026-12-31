@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.1] - 2026-12-31
+
+### 🐛 Bug Fixes (HyperOS 4 Lock Screen)
+- Added `IslandJsonPatcher` to inject `islandProperty = 0` inside `param_v2.param_island` when **Show on Lock Screen** is enabled on Permanent Island, preventing HyperOS 4 (`MIUISystemUIPlugin`) from hiding the cutout pill while locked.
+- Added `keepOnKeyguard` visibility rule in `PermanentIslandManager` so the Permanent Island stays at the camera cutout on the lock screen even while active notifications/media appear as lock-screen cards (still yields cleanly when unlocked).
+- Removed unused `miui.focus.lockscreen` extra, initialized lock state from `KeyguardManager` on startup, re-dispatched immediately on setting changes, and added `PermanentIslandManager.stop()` cleanup in `NotificationReaderService.onDestroy()`.
+- Clarified the standard (non-fullscreen) AOD caveat in Permanent Island settings.
+- Bumped version to `1.1.1` (`versionCode = 36`).
+
+---
+
 ## [1.1.0] - 2026-12-31
 
 ### 🚀 HyperOS 4 & Android 15–17 Compatibility

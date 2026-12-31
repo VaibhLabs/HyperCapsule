@@ -236,7 +236,7 @@ fun PermanentIslandConfigContent(
                                     color = colors.textPrimary
                                 )
                                 Text(
-                                    text = "Keep the pill visible on lock screen. Turn off if you notice touch issues on HyperOS 4.",
+                                    text = "Keeps the pill visible at the cutout on the lock screen (HyperOS 4). Note: standard non-fullscreen AOD may still hide it while locked.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary
                                 )

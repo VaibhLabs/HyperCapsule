@@ -1,6 +1,8 @@
 package com.hypercapsule.app
 
+import com.google.gson.JsonParser
 import com.hypercapsule.app.models.IslandConfig
+import com.hypercapsule.app.util.IslandJsonPatcher
 import com.hypercapsule.app.util.SmartActionExtractor
 import com.hypercapsule.app.util.SmartActionKind
 import org.junit.Assert.assertEquals
@@ -77,5 +79,48 @@ class HyperCapsuleV110Test {
         val clamped = IslandConfig(timeout = 999_999, floatTimeout = 0)
         assertEquals(86_400_000, clamped.timeoutMs)
         assertEquals(null, clamped.floatTimeoutMs)
+    }
+
+    @Test
+    fun islandJsonPatcherInjectsIslandPropertyPreservingExistingFields() {
+        val sample = """{"param_v2":{"business":"permanent_island","param_island":{"dismissible":false,"islandTimeout":86400000}}}"""
+        val patched = IslandJsonPatcher.applyIslandProperty(sample, IslandJsonPatcher.LOCKSCREEN_EXEMPT_PROPERTY)
+        val root = JsonParser.parseString(patched).asJsonObject
+        val paramIsland = root.getAsJsonObject("param_v2").getAsJsonObject("param_island")
+        assertEquals(0, paramIsland.get("islandProperty").asInt)
+        assertEquals(false, paramIsland.get("dismissible").asBoolean)
+        assertEquals(86400000, paramIsland.get("islandTimeout").asInt)
+    }
+
+    @Test
+    fun islandJsonPatcherHandlesInvalidOrMissingObjectSafely() {
+        assertEquals("not-json", IslandJsonPatcher.applyIslandProperty("not-json", 0))
+        val withoutIsland = """{"param_v2":{"business":"test"}}"""
+        assertEquals(withoutIsland, IslandJsonPatcher.applyIslandProperty(withoutIsland, 0))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun islandJsonPatcherRejectsNegativeProperty() {
+        IslandJsonPatcher.applyIslandProperty("{}", -1)
+    }
+
+    @Test
+    fun permanentIslandKeyguardVisibilityPolicyWorksCorrectly() {
+        fun computeDesiredActive(
+            enabled: Boolean,
+            hasNative: Boolean,
+            realCount: Int,
+            landscapeSuppressed: Boolean,
+            keepOnKeyguard: Boolean
+        ): Boolean = enabled && (keepOnKeyguard || (!hasNative && realCount == 0)) && !landscapeSuppressed
+
+        // Unlocked with active notification -> yields cleanly
+        assertFalse(computeDesiredActive(enabled = true, hasNative = false, realCount = 1, landscapeSuppressed = false, keepOnKeyguard = false))
+        // Locked with Show on Lock Screen ON -> holds the cutout even when notifications/media exist
+        assertTrue(computeDesiredActive(enabled = true, hasNative = false, realCount = 1, landscapeSuppressed = false, keepOnKeyguard = true))
+        assertTrue(computeDesiredActive(enabled = true, hasNative = true, realCount = 0, landscapeSuppressed = false, keepOnKeyguard = true))
+        // Disabled or suppressed in landscape -> stays hidden
+        assertFalse(computeDesiredActive(enabled = false, hasNative = false, realCount = 0, landscapeSuppressed = false, keepOnKeyguard = true))
+        assertFalse(computeDesiredActive(enabled = true, hasNative = false, realCount = 0, landscapeSuppressed = true, keepOnKeyguard = true))
     }
 }

@@ -1650,6 +1650,9 @@ class NotificationReaderService : NotificationListenerService() {
         if (::systemIslandsManager.isInitialized) {
             systemIslandsManager.stop()
         }
+        if (::permanentIslandManager.isInitialized) {
+            permanentIslandManager.stop()
+        }
         unregisterReceiver(systemReceiver)
         unregisterReceiver(islandClickReceiver)
         syncJob?.cancel()
