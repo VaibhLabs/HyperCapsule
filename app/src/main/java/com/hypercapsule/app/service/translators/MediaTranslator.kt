@@ -76,9 +76,9 @@ class MediaTranslator(context: Context) : BaseTranslator(context) {
 
         val builder = HyperIslandNotification.Builder(context, "bridge_${sbn.packageName}", title)
 
-        val finalTimeout = config.timeout ?: 0
+        val finalTimeout = config.timeoutMs ?: 0
         builder.setEnableFloat(config.isFloat ?: false)
-        builder.setIslandConfig(timeout = finalTimeout)
+        builder.setIslandConfig(timeout = finalTimeout, dismissible = false)
         builder.setShowNotification(config.isShowShade ?: true)
         builder.setIslandFirstFloat(config.isFloat ?: false)
 
@@ -152,7 +152,12 @@ class MediaTranslator(context: Context) : BaseTranslator(context) {
                 textInfo = TextInfo(title = "", content = "")
             )
         )
-        builder.setIslandConfig(timeout = finalTimeout, highlightColor = containerColorHex, expandedTimeMs = config.floatTimeout)
+        builder.setIslandConfig(
+            timeout = finalTimeout,
+            dismissible = false,
+            highlightColor = containerColorHex,
+            expandedTimeMs = config.floatTimeoutMs
+        )
         builder.setHideDeco(true).setReopen(true).setShowSmallIcon(true)
 
         return HyperIslandData(builder.buildResourceBundle(), builder.buildJsonParam())

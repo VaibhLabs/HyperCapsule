@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.app.Person
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -34,7 +35,9 @@ import com.hypercapsule.app.models.theme.ActionConfig
 import com.hypercapsule.app.models.theme.HyperTheme
 import com.hypercapsule.app.models.theme.ResourceType
 import com.hypercapsule.app.models.theme.ThemeResource
+import com.hypercapsule.app.receiver.SmartActionReceiver
 import com.hypercapsule.app.ui.screens.theme.getShapeFromId
+import com.hypercapsule.app.util.DetectedSmartAction
 import io.github.d4viddf.hyperisland_kit.HyperAction
 import io.github.d4viddf.hyperisland_kit.HyperPicture
 import java.util.concurrent.ConcurrentHashMap
@@ -64,6 +67,37 @@ abstract class BaseTranslator(
     }
 
     // --- THEME HELPERS ---
+
+    protected fun buildSmartBridgeActions(
+        sbnKey: String,
+        bridgeId: Int,
+        detected: List<DetectedSmartAction>
+    ): List<HyperAction> {
+        return detected.mapIndexed { index, item ->
+            val uniqueKey = "smart_${sbnKey.hashCode()}_$index"
+            val execIntent = Intent(context, SmartActionReceiver::class.java).apply {
+                action = SmartActionReceiver.ACTION_SMART_EXEC
+                putExtra(SmartActionReceiver.EXTRA_KIND, item.kind.name)
+                putExtra(SmartActionReceiver.EXTRA_PAYLOAD, item.payload)
+                putExtra(SmartActionReceiver.EXTRA_BRIDGE_ID, bridgeId)
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                uniqueKey.hashCode(),
+                execIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            HyperAction(
+                key = uniqueKey,
+                title = item.label,
+                icon = null,
+                pendingIntent = pendingIntent,
+                actionIntentType = 2,
+                actionBgColor = null,
+                titleColor = "#FFFFFF"
+            )
+        }
+    }
 
     protected fun getThemeBitmap(theme: HyperTheme?, resourceKey: String): Bitmap? {
         if (theme == null || repository == null) return null

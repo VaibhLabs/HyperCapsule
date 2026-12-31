@@ -8,6 +8,7 @@ import com.hypercapsule.app.data.theme.ThemeRepository
 import com.hypercapsule.app.models.HyperIslandData
 import com.hypercapsule.app.models.IslandConfig
 import com.hypercapsule.app.models.theme.HyperTheme
+import com.hypercapsule.app.util.DetectedSmartAction
 import io.github.d4viddf.hyperisland_kit.HyperAction
 import io.github.d4viddf.hyperisland_kit.HyperIslandNotification
 import io.github.d4viddf.hyperisland_kit.models.ImageTextInfoLeft
@@ -26,7 +27,9 @@ class StandardTranslator(
         text: String,
         picKey: String,
         config: IslandConfig,
-        theme: HyperTheme?
+        theme: HyperTheme?,
+        smartActions: List<DetectedSmartAction> = emptyList(),
+        bridgeId: Int = sbn.key.hashCode()
     ): HyperIslandData {
         val extras = sbn.notification.extras
         val template = extras.getString(Notification.EXTRA_TEMPLATE) ?: ""
@@ -50,7 +53,7 @@ class StandardTranslator(
         builder.setEnableFloat(config.isFloat ?: false)
         builder.setIslandConfig(
             timeout = config.timeoutMs,
-            dismissible = true,
+            dismissible = false,
             highlightColor = highlightColor,
             expandedTimeMs = config.floatTimeoutMs
         )
@@ -92,35 +95,33 @@ class StandardTranslator(
 
         builder.setSmallIsland(picKey)
 
-        // Add Actions
+        // Add Actions (Smart Actions first so OTP Copy is always instant)
+        val combinedActions = mutableListOf<HyperAction>()
+        if (smartActions.isNotEmpty()) {
+            combinedActions.addAll(buildSmartBridgeActions(sbn.key, bridgeId, smartActions))
+        }
         if (bridgeActions.isNotEmpty()) {
-            // [FIX] Specific configuration for Shade Text Buttons:
-            // 1. actionBgColor = null -> Transparent Background
-            // 2. titleColor = "#FFFFFF" -> White Text (Neutral/No Color)
-            val textActions = bridgeActions.map { it.action }.map { original ->
-                HyperAction(
-                    key = original.key,
-                    title = original.title,
-                    icon = original.icon,
-                    pendingIntent = original.pendingIntent,
-                    actionIntentType = original.actionIntentType,
-                    actionBgColor = null,
-                    titleColor = "#FFFFFF"
-                )
-            }.toTypedArray()
-
-            // Set actions visible in shade
-            builder.setTextButtons(*textActions)
-
-            // Register them internally
-            textActions.forEach {
-                builder.addHiddenAction(it)
-            }
-
-            // Register any custom icons if available
+            combinedActions.addAll(
+                bridgeActions.map { it.action }.map { original ->
+                    HyperAction(
+                        key = original.key,
+                        title = original.title,
+                        icon = original.icon,
+                        pendingIntent = original.pendingIntent,
+                        actionIntentType = original.actionIntentType,
+                        actionBgColor = null,
+                        titleColor = "#FFFFFF"
+                    )
+                }
+            )
             bridgeActions.forEach {
                 it.actionImage?.let { pic -> builder.addPicture(pic) }
             }
+        }
+        if (combinedActions.isNotEmpty()) {
+            val textActions = combinedActions.take(3).toTypedArray()
+            builder.setTextButtons(*textActions)
+            textActions.forEach { builder.addHiddenAction(it) }
         }
 
 

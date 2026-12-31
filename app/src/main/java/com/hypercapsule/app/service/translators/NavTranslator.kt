@@ -184,7 +184,12 @@ class NavTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(co
         )
 
         builder.setSmallIsland(picKey)
-        builder.setIslandConfig(highlightColor = highlightColor, expandedTimeMs = config.floatTimeoutMs)
+        builder.setIslandConfig(
+            timeout = 86_400_000,
+            dismissible = false,
+            highlightColor = highlightColor,
+            expandedTimeMs = config.floatTimeoutMs
+        )
 
         return HyperIslandData(builder.buildResourceBundle(), builder.buildJsonParam())
     }

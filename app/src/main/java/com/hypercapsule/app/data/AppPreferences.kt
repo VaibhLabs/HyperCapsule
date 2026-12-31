@@ -521,6 +521,9 @@ class AppPreferences(context: Context) {
     val hidePermanentIslandLandscapeFlow: Flow<Boolean> = dao.getSettingFlow(HIDE_PERMANENT_ISLAND_LANDSCAPE)
         .map { it?.toBoolean() ?: false }
 
+    val permanentIslandLockScreenFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.PERMANENT_ISLAND_LOCKSCREEN)
+        .map { it?.toBoolean() ?: false }
+
     suspend fun setPermanentIslandEnabled(value: Boolean) {
         save(SHOW_PERMANENT_ISLAND, value.toString())
     }
@@ -533,9 +536,66 @@ class AppPreferences(context: Context) {
         save(HIDE_PERMANENT_ISLAND_LANDSCAPE, value.toString())
     }
 
+    suspend fun setPermanentIslandLockScreen(value: Boolean) {
+        save(SettingsKeys.PERMANENT_ISLAND_LOCKSCREEN, value.toString())
+    }
+
     fun hidePermanentIslandLandscapeSync(): Boolean {
         return memoryCache[HIDE_PERMANENT_ISLAND_LANDSCAPE]?.toBoolean() ?: false
     }
+
+    // ========================================================================
+    //                ALERT BEHAVIOR, SMART ACTIONS & SYSTEM ISLANDS
+    // ========================================================================
+
+    val floatFirstOnlyFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.GLOBAL_FLOAT_FIRST_ONLY)
+        .map { it?.toBoolean() ?: false }
+    val lessInLandscapeFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.GLOBAL_LESS_IN_LANDSCAPE)
+        .map { it?.toBoolean() ?: false }
+
+    suspend fun setFloatFirstOnly(value: Boolean) = save(SettingsKeys.GLOBAL_FLOAT_FIRST_ONLY, value.toString())
+    suspend fun setLessInLandscape(value: Boolean) = save(SettingsKeys.GLOBAL_LESS_IN_LANDSCAPE, value.toString())
+
+    fun floatFirstOnlySync(): Boolean = memoryCache[SettingsKeys.GLOBAL_FLOAT_FIRST_ONLY]?.toBoolean() ?: false
+    fun lessInLandscapeSync(): Boolean = memoryCache[SettingsKeys.GLOBAL_LESS_IN_LANDSCAPE]?.toBoolean() ?: false
+
+    val smartActionsEnabledFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.SMART_ACTIONS_ENABLED)
+        .map { it?.toBoolean() ?: true }
+    val smartActionOtpFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.SMART_ACTION_OTP)
+        .map { it?.toBoolean() ?: true }
+    val smartActionLinkFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.SMART_ACTION_LINK)
+        .map { it?.toBoolean() ?: true }
+    val smartActionCallFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.SMART_ACTION_CALL)
+        .map { it?.toBoolean() ?: true }
+    val smartActionDirectionsFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.SMART_ACTION_DIRECTIONS)
+        .map { it?.toBoolean() ?: true }
+
+    suspend fun setSmartActionsEnabled(value: Boolean) = save(SettingsKeys.SMART_ACTIONS_ENABLED, value.toString())
+    suspend fun setSmartActionOtp(value: Boolean) = save(SettingsKeys.SMART_ACTION_OTP, value.toString())
+    suspend fun setSmartActionLink(value: Boolean) = save(SettingsKeys.SMART_ACTION_LINK, value.toString())
+    suspend fun setSmartActionCall(value: Boolean) = save(SettingsKeys.SMART_ACTION_CALL, value.toString())
+    suspend fun setSmartActionDirections(value: Boolean) = save(SettingsKeys.SMART_ACTION_DIRECTIONS, value.toString())
+
+    fun smartActionsEnabledSync(): Boolean = memoryCache[SettingsKeys.SMART_ACTIONS_ENABLED]?.toBoolean() ?: true
+    fun smartActionOtpSync(): Boolean = memoryCache[SettingsKeys.SMART_ACTION_OTP]?.toBoolean() ?: true
+    fun smartActionLinkSync(): Boolean = memoryCache[SettingsKeys.SMART_ACTION_LINK]?.toBoolean() ?: true
+    fun smartActionCallSync(): Boolean = memoryCache[SettingsKeys.SMART_ACTION_CALL]?.toBoolean() ?: true
+    fun smartActionDirectionsSync(): Boolean = memoryCache[SettingsKeys.SMART_ACTION_DIRECTIONS]?.toBoolean() ?: true
+
+    val systemChargingIslandFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.SYSTEM_CHARGING_ISLAND)
+        .map { it?.toBoolean() ?: true }
+    val systemTogglesIslandFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.SYSTEM_TOGGLES_ISLAND)
+        .map { it?.toBoolean() ?: false }
+    val systemAdbIslandFlow: Flow<Boolean> = dao.getSettingFlow(SettingsKeys.SYSTEM_ADB_ISLAND)
+        .map { it?.toBoolean() ?: false }
+
+    suspend fun setSystemChargingIsland(value: Boolean) = save(SettingsKeys.SYSTEM_CHARGING_ISLAND, value.toString())
+    suspend fun setSystemTogglesIsland(value: Boolean) = save(SettingsKeys.SYSTEM_TOGGLES_ISLAND, value.toString())
+    suspend fun setSystemAdbIsland(value: Boolean) = save(SettingsKeys.SYSTEM_ADB_ISLAND, value.toString())
+
+    fun systemChargingIslandSync(): Boolean = memoryCache[SettingsKeys.SYSTEM_CHARGING_ISLAND]?.toBoolean() ?: true
+    fun systemTogglesIslandSync(): Boolean = memoryCache[SettingsKeys.SYSTEM_TOGGLES_ISLAND]?.toBoolean() ?: false
+    fun systemAdbIslandSync(): Boolean = memoryCache[SettingsKeys.SYSTEM_ADB_ISLAND]?.toBoolean() ?: false
 
     // ========================================================================
     //                        SYNCHRONOUS CACHE GETTERS

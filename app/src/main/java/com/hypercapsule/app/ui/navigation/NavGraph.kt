@@ -79,8 +79,12 @@ fun mainNavGraph(
             onIslandSettingsClick = { navigator.navigate(Screen.IslandSettings) },
             onEngineSettingsClick = { navigator.navigate(Screen.EngineSettings) },
             onDndSettingsClick = { navigator.navigate(Screen.DndSettings) },
-            onPermanentIslandClick = { navigator.navigate(Screen.PermanentIslandConfig) }
+            onPermanentIslandClick = { navigator.navigate(Screen.PermanentIslandConfig) },
+            onSmartFeaturesClick = { navigator.navigate(Screen.SmartFeatures) }
         )
+    }
+    entry<Screen.SmartFeatures> {
+        com.hypercapsule.app.ui.screens.settings.SmartFeaturesScreen(onBack = { navigator.goBack() })
     }
     entry<Screen.DndSettings> {
         com.hypercapsule.app.ui.screens.settings.DndSettingsScreen(onBack = { navigator.goBack() })

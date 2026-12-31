@@ -63,8 +63,8 @@ android {
         applicationId = "com.hypercapsule.app"
         minSdk = 35
         targetSdk = 37
-        versionCode = 34
-        versionName = "1.00 Stable"
+        versionCode = 35
+        versionName = "1.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -141,6 +141,7 @@ dependencies {
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.ui)
     implementation(libs.androidx.appcompat)
+    implementation(libs.material)
     implementation(libs.androidx.palette.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.room.runtime)

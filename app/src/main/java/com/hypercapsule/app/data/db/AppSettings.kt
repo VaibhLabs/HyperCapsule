@@ -30,6 +30,21 @@ object SettingsKeys {
     const val GLOBAL_DISMISS_WITH_ORIGINAL = "global_dismiss_with_original"
     const val GLOBAL_ENABLE_INLINE_REPLY = "global_enable_inline_reply"
     const val GLOBAL_BLOCKED_TERMS = "global_blocked_terms"
+    const val GLOBAL_FLOAT_FIRST_ONLY = "global_float_first_only"
+    const val GLOBAL_LESS_IN_LANDSCAPE = "global_less_in_landscape"
+    const val PERMANENT_ISLAND_LOCKSCREEN = "permanent_island_lockscreen"
+
+    // Smart Actions
+    const val SMART_ACTIONS_ENABLED = "smart_actions_enabled"
+    const val SMART_ACTION_OTP = "smart_action_otp"
+    const val SMART_ACTION_LINK = "smart_action_link"
+    const val SMART_ACTION_CALL = "smart_action_call"
+    const val SMART_ACTION_DIRECTIONS = "smart_action_directions"
+
+    // System Status Islands
+    const val SYSTEM_CHARGING_ISLAND = "system_charging_island"
+    const val SYSTEM_TOGGLES_ISLAND = "system_toggles_island"
+    const val SYSTEM_ADB_ISLAND = "system_adb_island"
 
     // Nav
     const val NAV_LEFT = "nav_left_content"

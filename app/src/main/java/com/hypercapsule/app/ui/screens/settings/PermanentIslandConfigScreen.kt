@@ -58,11 +58,13 @@ fun PermanentIslandConfigScreen(
     val isEnabled by prefs.isPermanentIslandEnabledFlow.collectAsState(initial = false)
     val islandWidth by prefs.permanentIslandWidthFlow.collectAsState(initial = 0)
     val hideInLandscape by prefs.hidePermanentIslandLandscapeFlow.collectAsState(initial = false)
+    val showOnLockScreen by prefs.permanentIslandLockScreenFlow.collectAsState(initial = false)
 
     PermanentIslandConfigContent(
         isEnabled = isEnabled,
         islandWidth = islandWidth,
         hideInLandscape = hideInLandscape,
+        showOnLockScreen = showOnLockScreen,
         onEnabledChange = { checked ->
             scope.launch {
                 prefs.setPermanentIslandEnabled(checked)
@@ -78,6 +80,11 @@ fun PermanentIslandConfigScreen(
                 prefs.setHidePermanentIslandLandscape(hide)
             }
         },
+        onShowOnLockScreenChange = { show ->
+            scope.launch {
+                prefs.setPermanentIslandLockScreen(show)
+            }
+        },
         onBack = onBack
     )
 }
@@ -87,9 +94,11 @@ fun PermanentIslandConfigContent(
     isEnabled: Boolean,
     islandWidth: Int,
     hideInLandscape: Boolean,
+    showOnLockScreen: Boolean = false,
     onEnabledChange: (Boolean) -> Unit,
     onWidthChange: (Int) -> Unit,
     onHideInLandscapeChange: (Boolean) -> Unit,
+    onShowOnLockScreenChange: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     val colors = LocalHyperCapsuleColors.current
@@ -209,6 +218,32 @@ fun PermanentIslandConfigContent(
                             HyperCapsuleSwitch(
                                 checked = hideInLandscape,
                                 onCheckedChange = onHideInLandscapeChange
+                            )
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Show on Lock Screen",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = "Keep the pill visible on lock screen. Turn off if you notice touch issues on HyperOS 4.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                            }
+                            HyperCapsuleSwitch(
+                                checked = showOnLockScreen,
+                                onCheckedChange = onShowOnLockScreenChange
                             )
                         }
                     }

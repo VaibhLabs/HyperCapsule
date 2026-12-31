@@ -98,7 +98,7 @@ class ProgressTranslator(context: Context, repo: ThemeRepository) : BaseTranslat
                 right = ImageTextInfoRight(2, PicInfo(1, tickKey))
             )
             builder.setSmallIsland(tickKey)
-            builder.setIslandConfig(timeout = config.timeout , dismissible = true, expandedTimeMs = if (isFloatEnabled) config.floatTimeout else null)
+            builder.setIslandConfig(timeout = config.timeoutMs, dismissible = false, expandedTimeMs = if (isFloatEnabled) config.floatTimeoutMs else null)
         } else {
             if (isIndeterminate) {
                 builder.setBigIslandInfo(
@@ -113,7 +113,12 @@ class ProgressTranslator(context: Context, repo: ThemeRepository) : BaseTranslat
         }
 
         val highlight = resolveColor(theme, sbn.packageName, themeProgressColor)
-        builder.setIslandConfig(timeout = config.timeout, highlightColor = highlight, expandedTimeMs = config.floatTimeout)
+        builder.setIslandConfig(
+            timeout = if (isFinished) config.timeoutMs else 86_400_000,
+            dismissible = false,
+            highlightColor = highlight,
+            expandedTimeMs = if (isFloatEnabled) config.floatTimeoutMs else null
+        )
         actions.forEach { it.actionImage?.let { pic -> builder.addPicture(pic) } }
         val hyperActions = actions.map { it.action }.toTypedArray()
         hyperActions.forEach {

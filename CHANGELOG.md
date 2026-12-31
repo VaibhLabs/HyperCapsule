@@ -1,88 +1,43 @@
-# Changelog — HyperCapsule
+# Changelog
 
-All notable changes to the HyperCapsule codebase are documented in this file.
+## [1.1.0] - 2026-12-31
 
----
+### 🚀 HyperOS 4 & Android 15–17 Compatibility
+- Upgraded `hyperisland_kit` from `0.4.4` to **`0.4.5`**.
+- Updated Standard, Message, Media, Progress, Download, Call, Navigation, and Timer islands to use `dismissible = false`, fixing suppressed small/big capsules on **HyperOS 4 (Android 17)**.
+- Added 24-hour (`86_400_000 ms`) timeout configuration on Call, Navigation, Timer, and active Download/Progress islands so HyperOS no longer kills them after 1 hour.
+- Updated `DeviceUtils.isCompatibleOS()` to recognize `OS4` explicitly.
+- Switched Message island tap actions to direct `contentIntent` launching (eliminating Android 15+/17 background broadcast trampoline blocks).
+- Propagated source notification lock-screen visibility (`VISIBILITY_PRIVATE` / `VISIBILITY_SECRET`) onto bridged capsules.
 
-## [1.00 Stable] - 2026-11-11
-### Designed & Developed by VaibhLabs
+### ✨ New Features
+- **Smart Action Buttons (`SmartActionExtractor` + `SmartActionReceiver`):**
+  - One-tap **Copy OTP** with smart year/currency filtering.
+  - One-tap **Open Link**, **Dial Number**, and **Map Directions** pills.
+- **System Status Islands (`SystemIslandsManager`):**
+  - **Charging Wattage Island** with live battery % and conservative wattage estimate.
+  - **System Toggles Island** (~3.2s capsule on DND, Battery Saver, Airplane Mode, Ringer Mode, Bluetooth & Wi-Fi changes).
+  - Optional **USB / Wireless Debugging** indicator island.
+- **New Settings Screen (`Smart Actions & System`)** under Global Settings.
+- **Permanent Island Upgrades:**
+  - In-place auto-recovery after accidental left swipe.
+  - Optional **Show on Lock Screen** toggle (with HyperOS 4 touch-area caution note).
+- **Smart Alert Controls:** Added **Float Only on First Alert** and **Less in Landscape** switches.
+- **One-Tap Recovery:** Added **Restart Listener Service** (`requestRebind()`) in System Setup.
 
-### Added & Refined
-- **Human-Crafted Visual Identity & UI Polish:**
-  - Shifted from generic AI neon gradients to disciplined spatial elevation, intentional typography hierarchy, and subtle specular borders.
-  - Native AMOLED deep black base (`#06080C`) paired with Xiaomi HyperOS glass accents.
-- **Island Behavior Complete Redesign:**
-  - Redesigned `IslandSettingsControl` with 3 logical modules: Display & Auto-Dismissal, Floating Popup (Heads-Up) Presentation, and Notification Interception & Inline Reply.
-  - Added live interactive Island simulator demonstrating real-time pill expansion and auto-close countdown.
-- **Glitch-Free Design Tab Architecture:**
-  - Solved root cause of the side black bar artifact and swipe instability by replacing experimental Material 3 carousels with bounded, edge-to-edge aware `HorizontalPager` and `LazyRow` components.
-  - Fluid 120Hz smooth scrolling and precise page snapping across all screen aspect ratios.
-- **Tactile Motion Physics:**
-  - Spring toggle switches with spring damping (`Spring.DampingRatioMediumBouncy`) and smooth thumb offset/morphing.
-  - Animated expand/collapse for dependent settings with `AnimatedVisibility`.
-  - Micro-haptic feedback on toggle and button clicks.
-- **Theme Studio Live Island Mockups:**
-  - Real notification island previews for installed themes and system default styles.
-- **Developer Branding & Navigation Cleanup:**
-  - Officially branded as **Developed by VaibhLabs**.
-  - Added direct link button **Visit VaibhLabs.com** pointing to `https://github.com/VaibhLabs/HyperCapsule`.
-  - Removed outdated Version History and Special Thanks entries from the user-facing Settings interface while preserving required legal notices.
-- **One-Time v1.00 Stable Welcome Announcement:**
-  - Replaced legacy startup changelog with a one-time release dialog highlighting verified capabilities.
+### 🐛 Bug Fixes
+- Fixed critical seconds-vs-milliseconds bug in `MediaTranslator`, `ProgressTranslator`, and `DownloadTranslator` where `config.timeout` / `config.floatTimeout` were passed instead of `timeoutMs` / `floatTimeoutMs`.
+- Fixed `removeOriginalNotification` to cancel the real `sbn.key` and retire orphaned group summaries.
+- Fixed progress false positives on marketing discounts (e.g. `50% off`) and generic ongoing browser notifications.
+- Fixed stuck call islands by tearing them down automatically when rewritten into missed/ended follow-up notifications.
+- Routed all island updates (including `shouldAlertOnce`) through `ShizukuManager` so CN ROMs don't freeze after frame 1.
+- Cleaned up legacy intent action names in `NotificationReaderService` (retaining database and backup import compatibility).
 
----
-
-## [Phase 1: Project Rebranding & Engineering Refactor] - 2026-11-11
-
-### Added
-- **Full Project Rebranding:**
-  - Migrated identity from HyperBridge to **HyperCapsule**.
-  - New package namespace: `com.hypercapsule.app`.
-  - Application label updated across 21 localized string tables.
-- **Privacy & Security Documentation:**
-  - Exhaustive `PRIVACY_POLICY.md` detailing zero-internet, offline-first architecture.
-  - Offline assets copy: `app/src/main/assets/privacy_policy.html`.
-  - Comprehensive `THIRD_PARTY_NOTICES.md` documenting upstream and third-party software licenses.
-- **Engineering & Architecture Guides:**
-  - `ARCHITECTURE.md`: High-level diagram and deep dive into the dual-engine pipeline.
-  - `BUILDING.md`: Toolchain, JDK 21, and compilation instructions.
-  - `PROJECT_AUDIT.md`, `PACKAGE_MIGRATION_PLAN.md`, `BRANDING_MIGRATION_PLAN.md`, `CODE_CLEANUP_PLAN.md`, and `FEATURE_PRESERVATION_INVENTORY.md`.
-
-### Changed
-- **Package Relocation:**
-  - Relocated all Kotlin sources from `com.d4viddf.hyperbridge` to `com.hypercapsule.app`.
-  - Relocated AIDL interfaces (`IPrivilegedService.aidl`, `IPrivilegedLogCallback.aidl`) to `com.hypercapsule.app`.
-  - Updated `AndroidManifest.xml` and ProGuard rules.
-- **Backward Compatibility:**
-  - Preserved dual-intent handling for `APPLY_THEME` (`com.hypercapsule.app.APPLY_THEME` and legacy `com.d4viddf.hyperbridge.APPLY_THEME`) to support existing `.hbr` theme packages.
-  - Maintained database migration compatibility for existing user preferences.
-- **Settings Screen Cleanup:**
-  - Decoupled external repository link buttons without hidden redirects.
-  - Updated developer and about credits to point to the local HyperCapsule project.
-- **Codebase Cleanup:**
-  - Cleaned up unmanaged coroutine scopes, logging tags, and unused imports.
-  - Preserved all legal notices, Apache 2.0 license headers, and upstream research credits.
+### 📦 Build & Distribution
+- Bumped version to `1.1.0` (`versionCode = 35`).
+- Verified with unit tests and signed R8 release APK build.
 
 ---
 
-## Upstream HyperBridge Historical Changelog
-
-### [0.5.7]
-- Upgraded to latest Android Gradle Plugin and enabled R8 code shrinking.
-- Improved notification synchronization and fixed premature notification dismissal.
-
-### [0.5.6]
-- Validated `highlightColor` before passing to SystemUI to prevent crashes.
-- Resolved permanent island disappearance bugs on lockscreen unlock.
-- Added landscape mode auto-hide toggle.
-
-### [0.5.5]
-- Fixed original app icon display on Android 16 Live Updates.
-- Enabled inline replies directly from Live Update notifications.
-- Messaging grouping overhaul and deduplication.
-
-### [0.5.0]
-- Sui & Shizuku workaround for Xiaomi Chinese ROMs.
-- Theme Engine: per-app and global animation engines.
-- Smart icon tinting for monochrome app icons.
-- Dedicated download layout with circular progress and green tick animation.
+## [1.0.0] - 2026-11-13
+- Initial stable public release with Media, Google Maps turn-by-turn navigation, Calls, Messages, Downloads, Permanent Island auto-restore, AMOLED Liquid Glass UI, Themes, and Shizuku CN ROM support.

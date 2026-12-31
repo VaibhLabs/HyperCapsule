@@ -3,7 +3,7 @@ agp = "9.3.2"
 api = "13.1.5"
 datastorePreferences = "1.2.1"
 gson = "2.14.0"
-hyperislandKit = "0.4.4"
+hyperislandKit = "0.4.5"
 haze = "1.1.1"
 kotlin = "2.3.21"
 kotlinxSerializationJson = "1.11.0"
@@ -21,6 +21,7 @@ roomCompiler = "2.8.4"
 roomRuntime = "2.8.4"
 roomKtx = "2.8.4"
 appcompat = "1.7.1"
+material = "1.14.0"
 paletteKtx = "1.0.0"
 nav3 = "1.1.2"
 lifecycleViewmodelNav3 = "2.10.0"
@@ -53,6 +54,7 @@ androidx-room-compiler = { group = "androidx.room", name = "room-compiler", vers
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "roomRuntime" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "roomKtx" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+material = { group = "com.google.android.material", name = "material", version.ref = "material" }
 androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", version.ref = "paletteKtx" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3" }

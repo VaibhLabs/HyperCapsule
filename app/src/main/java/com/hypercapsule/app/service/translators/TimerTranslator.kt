@@ -69,7 +69,12 @@ class TimerTranslator(context: Context, repo: ThemeRepository) : BaseTranslator(
             builder.addAction(it.action)
             it.actionImage?.let { pic -> builder.addPicture(pic) }
         }
-        builder.setIslandConfig(highlightColor = theme?.global?.highlightColor, expandedTimeMs = config.floatTimeoutMs)
+        builder.setIslandConfig(
+            timeout = 86_400_000,
+            dismissible = false,
+            highlightColor = theme?.global?.highlightColor,
+            expandedTimeMs = config.floatTimeoutMs
+        )
 
         return HyperIslandData(builder.buildResourceBundle(), builder.buildJsonParam())
     }

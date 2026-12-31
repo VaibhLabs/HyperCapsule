@@ -44,6 +44,8 @@ class PermanentIslandManager(
     private var hasNativeIsland = false
     private var currentWidth = 0
     private var isHideInLandscapeEnabled = false
+    private var isLockScreenEnabled = false
+    private var isDeviceLocked = false
     private var pendingDispatchJob: Job? = null
 
     init {
@@ -68,6 +70,18 @@ class PermanentIslandManager(
             }
         }
         scope.launch {
+            preferences.permanentIslandLockScreenFlow.collectLatest { showOnLock ->
+                synchronized(this@PermanentIslandManager) {
+                    if (isLockScreenEnabled != showOnLock) {
+                        isLockScreenEnabled = showOnLock
+                        if (isIslandActive) {
+                            dispatchPermanentIsland()
+                        }
+                    }
+                }
+            }
+        }
+        scope.launch {
             preferences.permanentIslandWidthFlow.collectLatest { width ->
                 synchronized(this@PermanentIslandManager) {
                     if (currentWidth != width) {
@@ -77,6 +91,16 @@ class PermanentIslandManager(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    @Synchronized
+    fun onLockStateChanged(locked: Boolean) {
+        if (isDeviceLocked != locked) {
+            isDeviceLocked = locked
+            if (isPermanentIslandEnabled && desiredActive()) {
+                dispatchPermanentIsland()
             }
         }
     }
@@ -117,9 +141,10 @@ class PermanentIslandManager(
         hasNativeIsland = hasNative
         val shouldShow = desiredActive()
         val isLandscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        if (shouldShow && isIslandPresent && refresh) {
-            // Present but maybe not visible: re-assert in place (no remove first, so no
-            // rapid cancel->post to swallow). Same id + content updates the residual island.
+        if (shouldShow && isIslandPresent) {
+            // On HyperOS, swiping the permanent pill left removes the island UI while keeping
+            // notification 9999 posted, with no NLS callback. Re-asserting in place on refresh
+            // or periodic sync brings the pill back without a cancel->post flicker.
             val jobToCancel = pendingDispatchJob
             pendingDispatchJob = null
             jobToCancel?.cancel()
@@ -128,7 +153,7 @@ class PermanentIslandManager(
             return
         }
         isIslandActive = isIslandPresent
-        Log.d(TAG, "updateState: shouldShow=$shouldShow, isLandscape=$isLandscape, isHideInLandscapeEnabled=$isHideInLandscapeEnabled")
+        Log.d(TAG, "updateState: shouldShow=$shouldShow, isLandscape=$isLandscape, isHideInLandscapeEnabled=$isHideInLandscapeEnabled, refresh=$refresh")
         updateStateLocked()
     }
 
@@ -194,12 +219,19 @@ class PermanentIslandManager(
                 .setContentTitle("Permanent Island")
                 .setContentText("Empty Island")
                 .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setVisibility(
+                    if (isLockScreenEnabled) NotificationCompat.VISIBILITY_PUBLIC
+                    else NotificationCompat.VISIBILITY_SECRET
+                )
                 .setOngoing(true)
 
             notifBuilder.addExtras(data.resources)
 
             val notification = notifBuilder.build()
             notification.extras.putString("miui.focus.param", data.jsonParam)
+            if (isLockScreenEnabled && isDeviceLocked) {
+                notification.extras.putBoolean("miui.focus.lockscreen", true)
+            }
 
             ShizukuManager.notify(context, PERMANENT_BRIDGE_ID, notification)
         } catch (e: Exception) {

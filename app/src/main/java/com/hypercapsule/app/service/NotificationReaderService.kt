@@ -62,6 +62,16 @@ class NotificationReaderService : NotificationListenerService() {
     companion object {
         const val ACTION_RELOAD_THEME = "com.hypercapsule.app.ACTION_RELOAD_THEME"
         const val ACTION_PERFORM_MIGRATION = "com.hypercapsule.app.ACTION_PERFORM_MIGRATION"
+
+        fun requestServiceRebind(context: Context): Boolean {
+            return try {
+                requestRebind(android.content.ComponentName(context, NotificationReaderService::class.java))
+                true
+            } catch (e: Exception) {
+                Log.e("HyperCapsuleDebug", "Failed to request listener rebind", e)
+                false
+            }
+        }
     }
 
     private val TAG = "HyperCapsuleDebug"
@@ -124,27 +134,38 @@ class NotificationReaderService : NotificationListenerService() {
     private lateinit var mediaTranslator: MediaTranslator
     private lateinit var widgetTranslator: WidgetTranslator
     private lateinit var liveUpdateTranslator: LiveUpdateTranslator
+    private lateinit var systemIslandsManager: SystemIslandsManager
 
     @Volatile
     private var isScreenOn = true
 
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_USER_UNLOCKED) {
-                WidgetManager.init(this@NotificationReaderService)
-                syncNotifications(refresh = true)
-            } else if (intent.action == Intent.ACTION_SCREEN_ON) {
-                isScreenOn = true
-                syncNotifications(refresh = true)
-            } else if (intent.action == Intent.ACTION_SCREEN_OFF) {
-                isScreenOn = false
+            when (intent.action) {
+                Intent.ACTION_USER_UNLOCKED, Intent.ACTION_USER_PRESENT -> {
+                    if (intent.action == Intent.ACTION_USER_UNLOCKED) {
+                        WidgetManager.init(this@NotificationReaderService)
+                    }
+                    permanentIslandManager.onLockStateChanged(false)
+                    syncNotifications(refresh = true)
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    isScreenOn = true
+                    val km = getSystemService(android.app.KeyguardManager::class.java)
+                    permanentIslandManager.onLockStateChanged(km?.isKeyguardLocked == true)
+                    syncNotifications(refresh = true)
+                }
+                Intent.ACTION_SCREEN_OFF -> {
+                    isScreenOn = false
+                    permanentIslandManager.onLockStateChanged(true)
+                }
             }
         }
     }
 
     private val islandClickReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == "com.hypercapsule.app.ISLAND_CLICKED" || intent.action == "com.d4viddf.hyperbridge.ISLAND_CLICKED") {
+            if (intent.action == "com.hypercapsule.app.ISLAND_CLICKED") {
                 val sbnKey = intent.getStringExtra("sbn_key")
                 val bridgeId = intent.getIntExtra("bridge_id", -1)
                 @Suppress("DEPRECATION")
@@ -173,14 +194,14 @@ class NotificationReaderService : NotificationListenerService() {
     override fun onCreate() {
         super.onCreate()
         
-        val filter = IntentFilter(Intent.ACTION_USER_UNLOCKED)
-        filter.addAction(Intent.ACTION_SCREEN_ON)
-        filter.addAction(Intent.ACTION_SCREEN_OFF)
+        val filter = IntentFilter(Intent.ACTION_USER_UNLOCKED).apply {
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
         registerReceiver(systemReceiver, filter)
         
-        val clickFilter = IntentFilter("com.hypercapsule.app.ISLAND_CLICKED").apply {
-            addAction("com.d4viddf.hyperbridge.ISLAND_CLICKED")
-        }
+        val clickFilter = IntentFilter("com.hypercapsule.app.ISLAND_CLICKED")
         androidx.core.content.ContextCompat.registerReceiver(
             this,
             islandClickReceiver,
@@ -214,6 +235,8 @@ class NotificationReaderService : NotificationListenerService() {
         }
 
         permanentIslandManager = PermanentIslandManager(this, serviceScope, preferences)
+        systemIslandsManager = SystemIslandsManager(this, serviceScope, preferences)
+        systemIslandsManager.start()
 
         serviceScope.launch { preferences.allowedPackagesFlow.collectLatest { allowedPackageSet = it } }
         serviceScope.launch { preferences.limitModeFlow.collectLatest { currentMode = it } }
@@ -262,7 +285,7 @@ class NotificationReaderService : NotificationListenerService() {
                     processSingleWidget(widgetId, config)
                 }
             }
-        } else if (intent?.action == ACTION_RELOAD_THEME || intent?.action == "com.d4viddf.hyperbridge.ACTION_RELOAD_THEME") {
+        } else if (intent?.action == ACTION_RELOAD_THEME) {
             serviceScope.launch {
                 val themeId = preferences.activeThemeIdFlow.first()
                 if (themeId != null) {
@@ -270,7 +293,7 @@ class NotificationReaderService : NotificationListenerService() {
                     themeRepository.activateTheme(themeId)
                 }
             }
-        } else if (intent?.action == ACTION_PERFORM_MIGRATION || intent?.action == "com.d4viddf.hyperbridge.ACTION_PERFORM_MIGRATION") {
+        } else if (intent?.action == ACTION_PERFORM_MIGRATION) {
             serviceScope.launch(Dispatchers.IO) {
                 AppDatabase.performMigration(applicationContext) { progress ->
                     launch(Dispatchers.Main) {
@@ -529,13 +552,31 @@ class NotificationReaderService : NotificationListenerService() {
     private fun handlePostNotificationSideEffects(originalKey: String, bridgeId: Int, config: IslandConfig, type: NotificationType, isLiveUpdate: Boolean, sbn: StatusBarNotification? = null, title: String = "", text: String = "") {
         // 1. Remove original if enabled (EXCEPT for Media)
         if (config.removeOriginalNotification == true && type != NotificationType.MEDIA && type != NotificationType.CALL && type != NotificationType.NAVIGATION) {
-            // Companion apps (e.g. Mi Fitness) relay notifications to watches by listening like we do;
-            // cancelling the original kills that relay, so post a silent short-lived copy they can forward.
+            // Relay a brief silent copy so paired wearables still receive the alert
             if (sbn != null && !isLiveUpdate && (type == NotificationType.MESSAGE || type == NotificationType.STANDARD)) {
                 postWatchRelayNotification(sbn, title, text)
             }
-            intentionallyRemovedKeys.add(originalKey)
-            cancelNotification(originalKey)
+            val realSourceKey = sbn?.key ?: originalKey
+            intentionallyRemovedKeys.add(realSourceKey)
+            cancelNotification(realSourceKey)
+            // If that leaves an empty group summary behind, retire it cleanly
+            if (sbn != null) {
+                try {
+                    val active = activeNotifications ?: emptyArray()
+                    val groupKey = sbn.groupKey
+                    if (groupKey != null) {
+                        val remaining = active.filter {
+                            it.packageName == sbn.packageName &&
+                                it.groupKey == groupKey &&
+                                it.key != realSourceKey
+                        }
+                        if (remaining.size == 1 && (remaining[0].notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) {
+                            intentionallyRemovedKeys.add(remaining[0].key)
+                            cancelNotification(remaining[0].key)
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
         }
 
         // 2. Schedule timeout ONLY for Live Update notifications
@@ -817,6 +858,17 @@ class NotificationReaderService : NotificationListenerService() {
                 removalJobs.remove(rawSbn.key)
             }
 
+            // [CALL FOLLOW-UP FIX] Tear down an active call island if the app rewrites the notification into ended/missed state
+            if (previous != null && previous.type == NotificationType.CALL && isCallEndedFollowUp(sbn, effectiveTitle, effectiveText)) {
+                Log.d(TAG, "Call transitioned to follow-up state for ${sbn.packageName}. Dismissing call island.")
+                val existingBridgeId = activeTranslations[effectiveKey]
+                if (existingBridgeId != null) {
+                    ShizukuManager.cancel(this@NotificationReaderService, existingBridgeId)
+                }
+                cleanupCache(effectiveKey)
+                return
+            }
+
             // [MEDIA CHECK] If media is paused or stopped, do not keep or post an island
             if (type == NotificationType.MEDIA && !isMediaPlaying(sbn)) {
                 Log.d(TAG, "Media is paused or stopped for ${sbn.packageName}. Clearing active island.")
@@ -894,7 +946,15 @@ class NotificationReaderService : NotificationListenerService() {
 
             val appIslandConfig = preferences.getAppIslandConfigSync(sbn.packageName)
             val globalConfig = preferences.getGlobalConfigSync()
-            val finalConfig = appIslandConfig.mergeWith(globalConfig)
+            val mergedConfig = appIslandConfig.mergeWith(globalConfig)
+            val isLandscapeNow = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val suppressFloat = (isUpdate && preferences.floatFirstOnlySync()) ||
+                (isLandscapeNow && !com.hypercapsule.app.util.DeviceUtils.isTablet(this) && preferences.lessInLandscapeSync())
+            val finalConfig = if (suppressFloat && mergedConfig.isFloat == true) {
+                mergedConfig.copy(isFloat = false)
+            } else {
+                mergedConfig
+            }
             val picKey = "pic_${bridgeId}"
 
             // --- LAYERED ENGINE LOGIC ---
@@ -956,7 +1016,7 @@ class NotificationReaderService : NotificationListenerService() {
                 if (!shouldAlertOnce) {
                     ShizukuManager.notify(this, bridgeId, notification)
                 } else {
-                    NotificationManagerCompat.from(this).notify(bridgeId, notification)
+                    ShizukuManager.notify(this, bridgeId, notification)
                 }
 
                 activeTranslations[effectiveKey] = bridgeId
@@ -972,6 +1032,22 @@ class NotificationReaderService : NotificationListenerService() {
                 return
             }
 
+            val smartActions = if (
+                (type == NotificationType.MESSAGE || type == NotificationType.STANDARD) &&
+                preferences.smartActionsEnabledSync()
+            ) {
+                com.hypercapsule.app.util.SmartActionExtractor.extract(
+                    title = effectiveTitle,
+                    text = effectiveText,
+                    allowOtp = preferences.smartActionOtpSync(),
+                    allowLink = preferences.smartActionLinkSync(),
+                    allowCall = preferences.smartActionCallSync(),
+                    allowDirections = preferences.smartActionDirectionsSync()
+                )
+            } else {
+                emptyList()
+            }
+
             // --- LAYERED CUSTOM ISLAND LOGIC ---
             val data: HyperIslandData = when (type) {
                 NotificationType.CALL -> callTranslator.translate(sbn, picKey, finalConfig, activeTheme)
@@ -984,8 +1060,8 @@ class NotificationReaderService : NotificationListenerService() {
                 NotificationType.PROGRESS -> progressTranslator.translate(sbn, effectiveTitle, picKey, finalConfig, activeTheme, isUpdate)
                 NotificationType.DOWNLOAD -> downloadTranslator.translate(sbn, effectiveTitle, picKey, finalConfig, activeTheme, isUpdate)
                 NotificationType.MEDIA -> mediaTranslator.translate(sbn, picKey, finalConfig)
-                NotificationType.MESSAGE -> messageTranslator.translate(sbn, effectiveTitle, effectiveText, picKey, finalConfig, activeTheme)
-                else -> standardTranslator.translate(sbn, effectiveTitle, effectiveText, picKey, finalConfig, activeTheme)
+                NotificationType.MESSAGE -> messageTranslator.translate(sbn, effectiveTitle, effectiveText, picKey, finalConfig, activeTheme, smartActions, bridgeId)
+                else -> standardTranslator.translate(sbn, effectiveTitle, effectiveText, picKey, finalConfig, activeTheme, smartActions, bridgeId)
             }
 
             val newContentHash = data.jsonParam.hashCode()
@@ -1073,12 +1149,27 @@ class NotificationReaderService : NotificationListenerService() {
 
     private fun hasProgressNotification(sbn: StatusBarNotification, title: String, text: String): Boolean {
         val extras = sbn.notification.extras
+        val hasExplicitBar = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
+            extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE)
+        if (hasExplicitBar) return true
+
+        // Ignore promotional discount percentages (e.g. "50% off") or static percentages
+        if (com.hypercapsule.app.util.SmartActionExtractor.isLikelyDiscountOrStaticPercent(title, text)) {
+            return false
+        }
+
         val isDownload = isDownloadNotification(sbn, title, text)
-        val isOngoing = (sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
-        return extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 ||
-                extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE) ||
-                (isDownload && extractTextPercentage(title, text) != null) ||
-                (isDownload && isOngoing)
+        val hasPercent = extractTextPercentage(title, text) != null
+        return isDownload && hasPercent
+    }
+
+    private fun isCallEndedFollowUp(sbn: StatusBarNotification, title: String, text: String): Boolean {
+        val n = sbn.notification
+        val hasChronometer = n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
+        if (sbn.isOngoing || hasChronometer || n.category == Notification.CATEGORY_CALL) return false
+        val combined = "$title $text".lowercase()
+        val endKeywords = listOf("missed call", "call ended", "ended", "declined", "voicemail", "no answer", "busy")
+        return endKeywords.any { combined.contains(it) }
     }
 
     private fun extractTextPercentage(title: String?, text: String?): Int? {
@@ -1192,11 +1283,19 @@ class NotificationReaderService : NotificationListenerService() {
             else -> sbn.isOngoing
         }
 
+        val sourceVisibility = sbn.notification.visibility
+        val bridgedVisibility = when (sourceVisibility) {
+            Notification.VISIBILITY_SECRET -> NotificationCompat.VISIBILITY_SECRET
+            Notification.VISIBILITY_PRIVATE -> NotificationCompat.VISIBILITY_PRIVATE
+            else -> NotificationCompat.VISIBILITY_PUBLIC
+        }
+
         val builder = NotificationCompat.Builder(this, targetChannel)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.notification_went_wrong))
             .setPriority(targetPriority)
+            .setVisibility(bridgedVisibility)
             .setOngoing(shouldBeOngoing)
             .setOnlyAlertOnce(shouldAlertOnce)
 
@@ -1225,24 +1324,9 @@ class NotificationReaderService : NotificationListenerService() {
                 pendingIntent
             )
         } else {
+            // Launch the source app directly to avoid Android 15+ background broadcast trampoline restrictions
             sbn.notification.contentIntent?.let { originalIntent ->
-                if (detectNotificationType(sbn) == NotificationType.MESSAGE) {
-                    val clickIntent = Intent("com.hypercapsule.app.ISLAND_CLICKED").apply {
-                        setPackage(packageName)
-                        putExtra("sbn_key", sbn.key)
-                        putExtra("bridge_id", bridgeId)
-                        putExtra("original_intent", originalIntent)
-                    }
-                    val clickPendingIntent = PendingIntent.getBroadcast(
-                        this,
-                        bridgeId,
-                        clickIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                    builder.setContentIntent(clickPendingIntent)
-                } else {
-                    builder.setContentIntent(originalIntent)
-                }
+                builder.setContentIntent(originalIntent)
             }
         }
 
@@ -1252,7 +1336,7 @@ class NotificationReaderService : NotificationListenerService() {
         if (!shouldAlertOnce) {
             ShizukuManager.notifyWithCancel(this, bridgeId, notification)
         } else {
-            NotificationManagerCompat.from(this).notify(bridgeId, notification)
+            ShizukuManager.notify(this, bridgeId, notification)
         }
 
         activeTranslations[sbn.key] = bridgeId
@@ -1563,6 +1647,9 @@ class NotificationReaderService : NotificationListenerService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (::systemIslandsManager.isInitialized) {
+            systemIslandsManager.stop()
+        }
         unregisterReceiver(systemReceiver)
         unregisterReceiver(islandClickReceiver)
         syncJob?.cancel()

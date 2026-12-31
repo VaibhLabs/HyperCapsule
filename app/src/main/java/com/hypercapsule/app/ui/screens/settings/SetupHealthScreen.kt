@@ -262,6 +262,22 @@ fun SetupHealthScreen(onBack: () -> Unit) {
                             isGranted = isBatteryOptimized,
                             onClick = { openBatterySettings(context) }
                         )
+                        HorizontalDivider(color = colors.borderSubtle)
+                        HealthItem(
+                            title = "Restart Listener Service",
+                            subtitle = "Force Android to reconnect HyperCapsule if islands stop appearing",
+                            icon = Icons.Default.RestartAlt,
+                            isGranted = isListenerGranted,
+                            forceAction = true,
+                            onClick = {
+                                val ok = com.hypercapsule.app.service.NotificationReaderService.requestServiceRebind(context)
+                                android.widget.Toast.makeText(
+                                    context,
+                                    if (ok) "Listener service rebind requested" else "Could not rebind listener",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
                     }
                 }
 

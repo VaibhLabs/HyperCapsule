@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.DisplaySettings
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material.icons.outlined.Edit
@@ -42,7 +43,8 @@ fun GlobalSettingsScreen(
     onIslandSettingsClick: () -> Unit,
     onEngineSettingsClick: () -> Unit,
     onDndSettingsClick: () -> Unit,
-    onPermanentIslandClick: () -> Unit
+    onPermanentIslandClick: () -> Unit,
+    onSmartFeaturesClick: () -> Unit
 ) {
     val colors = LocalHyperCapsuleColors.current
     val spacing = LocalHyperCapsuleSpacing.current
@@ -117,6 +119,14 @@ fun GlobalSettingsScreen(
                             icon = Icons.Outlined.PushPin,
                             showChevron = true,
                             onClick = onPermanentIslandClick
+                        )
+                        HorizontalDivider(color = colors.borderSubtle)
+                        HyperCapsuleSettingsRow(
+                            title = "Smart Actions & System",
+                            subtitle = "OTP copy, charging wattage, system toggles, landscape & HyperOS 4 alerts",
+                            icon = Icons.Outlined.AutoAwesome,
+                            showChevron = true,
+                            onClick = onSmartFeaturesClick
                         )
                     }
                 }
